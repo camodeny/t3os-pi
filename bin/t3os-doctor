@@ -73,7 +73,12 @@ DESKTOP_MCP = "/usr/local/lib/t3os/desktop_mcp.py"
 CLAUDE_MANAGED = Path("/etc/claude-code")
 CODEX_MANAGED = Path("/etc/codex/managed_config.toml")
 CDP_PORT = 9222
-RELEASES = "https://github.com/pingdotgg/t3os/releases"
+# The unofficial Raspberry Pi port has its own releases. The probe reads this on the box.
+try:
+    PI = "T3OS_TARGET=pi" in Path("/etc/t3os/settings").read_text().splitlines()
+except OSError:
+    PI = False
+RELEASES = "https://github.com/camodeny/t3os-pi/releases" if PI else "https://github.com/pingdotgg/t3os/releases"
 CLOCK_REFERENCES = ("https://www.google.com", "https://www.cloudflare.com")
 PLAYWRIGHT_CHROMIUM = (  # (dir prefix, full browser, executable globs)
     ("chromium_headless_shell", False, ("chrome-headless-shell-*/chrome-headless-shell",
@@ -1139,7 +1144,8 @@ def parse_dimm_bytes(text: str) -> int:
 
 
 def swap_target(ram: int, volume_group: Optional[int]) -> int:
-    """What storage.sh makes: 32 GB or the RAM, but at most an eighth of the volume group."""
+    """What storage.sh makes: 32 GB or the RAM, but at most an eighth of the volume group (on a
+    Raspberry Pi, of the root volume)."""
     want = max(32 * 2**30, ram)
     return min(want, volume_group // 2**30 // 8 * 2**30) if volume_group else want
 
@@ -1153,6 +1159,8 @@ def limits_swap(box: Box) -> Result:
     ram = int(re.search(r"^MemTotal:\s+(\d+)", read("/proc/meminfo"), re.M).group(1)) * 1024
     root = run(["findmnt", "-no", "SOURCE", "/"])[1].strip()
     size = run(["sudo", "-n", "lvs", "--noheadings", "--nosuffix", "--units", "b", "-o", "vg_size", root])[1].strip()
+    if PI:
+        size = str(shutil.disk_usage("/").total)
     want = swap_target(ram, int(size) if size.isdigit() else None)
     # 10% slack for RAM the firmware keeps.
     return (OK if total >= want * 0.9 else WARN), f"{gb(total)} swap, {gb(ram)} RAM"
@@ -1165,7 +1173,8 @@ def limits_cpu(box: Box) -> Result:
     if not governors:
         return SKIP, "no cpufreq"
     detail = "governor " + ", ".join(sorted(governors))
-    return (OK if governors == {"performance"} else WARN), detail
+    # t3os does not change it on a Raspberry Pi, which often has no fan.
+    return (OK if PI or governors == {"performance"} else WARN), detail
 
 
 @check("limits", "vdo", linux_only=True)

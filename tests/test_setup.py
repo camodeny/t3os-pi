@@ -14,10 +14,10 @@ STICK = Path(__file__).resolve().parents[1] / "stick"
 
 
 class FlashTests(unittest.TestCase):
-    def flash(self, scenario, expected="USB 16G", built=False, system="Linux"):
+    def flash(self, scenario, expected="USB 16G", built=False, system="Linux", target="pc", name="test"):
         # No system binaries in PATH. The fake block device is an ordinary file.
         script = (STICK / "flash.sh").read_text().replace("-b /dev/$disk", "-f $disk")
-        disk = "disk999" if system == "Darwin" else "test"
+        disk = "disk999" if system == "Darwin" else name
         mocks = r"""
 dirname() { echo .; }
 date() { :; }
@@ -28,12 +28,17 @@ sed() { /usr/bin/sed "$@"; }
 tr() { /usr/bin/tr "$@"; }
 diskutil() {
     case "$1" in
-      info) printf '   %s\n' "Device / Media Name:  USB" "Protocol:  USB" "Device Location:  External" \
+      info)
+        local protocol=USB location=External
+        if [[ $scenario == sdslot ]]; then protocol="Secure Digital" location=Internal; fi
+        if [[ $scenario == internal ]]; then protocol="Apple Fabric" location=Internal; fi
+        printf '   %s\n' "Device / Media Name:  USB" "Protocol:  $protocol" "Device Location:  $location" \
                 "Disk Size:  16G (10 Bytes)" ;;
       eject) [[ $scenario != eject ]] ;;
     esac
 }
 stat() { echo 10; }
+cat() { if [[ $scenario == emmc ]]; then echo MMC; else echo SD; fi; } # the kind of an mmcblk disk
 tee() { read -r line; echo "$line" >"$1"; }
 lsblk() {
     case "$2" in
@@ -74,8 +79,9 @@ PATH=/nonexistent
 """
         with tempfile.TemporaryDirectory() as tmp:
             Path(tmp, ".cache").mkdir()
-            Path(tmp, "test").touch()
-            Path(tmp, ".cache/t3os-0.0.1-alpha-67b8cca.iso" if built else "image").write_bytes(b"iso")
+            Path(tmp, name).touch()
+            image = ".cache/t3os-pi-0.0.1-alpha-67b8cca.img" if target == "pi" else ".cache/t3os-0.0.1-alpha-67b8cca.iso"
+            Path(tmp, image if built else "image").write_bytes(b"iso")
             args = [expected] if expected else []
             # Non-interactive bash cannot trap signals that were ignored on entry
             # (such as SIGHUP under nohup or agent runners), so restore default
@@ -89,7 +95,7 @@ PATH=/nonexistent
                 bash, "-c", mocks + script, "flash", disk, *args,
             ]
             result = subprocess.run(cmd,
-                                    cwd=tmp, env={"scenario": scenario, "system": system, "ISO": "" if built else "image"},
+                                    cwd=tmp, env={"scenario": scenario, "system": system, "ISO": "" if built else "image", "T3OS_TARGET": target},
                                     stdin=subprocess.DEVNULL, capture_output=True, text=True,
                                     start_new_session=True)
             status = Path(tmp, ".cache/flash.status").read_text()
@@ -105,6 +111,19 @@ PATH=/nonexistent
                 result = self.flash(case)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertNotIn("python3", result.stdout)
+
+    def test_an_sd_card_slot_is_only_for_a_raspberry_pi(self):
+        """The slot of a Mac is an internal disk, and that of a Linux laptop is not on USB."""
+        for target, scenario, options, writes in (
+                ("pi", "sdslot", {"system": "Darwin"}, True), ("pc", "sdslot", {"system": "Darwin"}, False),
+                ("pi", "ok", {"system": "Darwin"}, True), ("pi", "internal", {"system": "Darwin"}, False),
+                ("pi", "ok", {"name": "mmcblk0"}, True), ("pc", "ok", {"name": "mmcblk0"}, False),
+                ("pi", "emmc", {"name": "mmcblk0"}, False), ("pi", "ok", {}, True),
+                ("pi", "ok", {"name": "mmcblk0p1"}, False), ("pi", "ok", {"name": "nvme0n1"}, False)):
+            with self.subTest(target=target, scenario=scenario, **options):
+                result = self.flash(scenario, target=target, built=True, **options)
+                self.assertEqual(result.returncode == 0, writes, result.stdout + result.stderr)
+                self.assertEqual(bool({"bash", "python3"} & set(result.stdout.split("\n"))), writes, result.stdout)
 
     def test_the_status_file_follows_the_write_and_the_check(self):
         text = (STICK / "flash.sh").read_text()

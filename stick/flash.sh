@@ -15,6 +15,9 @@
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 isos=("$here"/.cache/t3os-*.iso) # build.sh keeps only the newest
+# For a Raspberry Pi (pi/flash.sh) it is an image, and the disk can also be an SD card.
+target=${T3OS_TARGET:-pc}
+[[ $target != pi ]] || isos=("$here"/.cache/t3os-pi-*.img)
 iso=${ISO:-${isos[0]}}
 status=$here/.cache/flash.status
 disk=${1:?usage: flash.sh diskN (macOS) or sdX (Linux)}
@@ -83,8 +86,11 @@ identity() {
 if [[ $(uname -s) == Darwin ]]; then
   [[ $disk =~ ^disk[0-9]+$ ]] || fail "give a whole disk like disk14"
   info=$(diskutil info "$disk")
-  grep -Eq 'Device Location: +External' <<<"$info" || fail "$disk is not external"
-  grep -Eq 'Protocol: +USB' <<<"$info" || fail "$disk is not USB"
+  # The SD card slot of a Mac is internal, and its disk is there only with a card in it.
+  if [[ $target != pi ]] || ! grep -Eq 'Protocol: +Secure Digital' <<<"$info"; then
+    grep -Eq 'Device Location: +External' <<<"$info" || fail "$disk is not external"
+    grep -Eq 'Protocol: +USB' <<<"$info" || fail "$disk is not USB"
+  fi
   before=$(identity)
   diskutil list "$disk"
   size=$(stat -f %z "$iso")
@@ -95,19 +101,29 @@ if [[ $(uname -s) == Darwin ]]; then
   [[ $(identity) == "$before" ]] || fail "$disk changed before writing started; nothing was written"
   # One sudo for write and check: a slow stick outlasts sudo's 5-minute cache.
   # cmp shows no progress, so a second dd feeds it.
+  # Descriptor 3 keeps the disk open, so macOS cannot mount the new partition of a Raspberry Pi
+  # image, and write to it, before the check has read it.
   sudo bash -c 'set -eo pipefail
     export LC_ALL=C # `progress` reads English
+    exec 3<>"/dev/r$2"
     dd if="$1" of="/dev/r$2" bs=4m status=progress
     sync
     echo "t3os: checking"
     dd if="$1" bs=4m status=progress | cmp -n "$3" - "/dev/$2"' bash "$iso" "$disk" "$size" 2>&1 | progress "$size" || fail "$broken"
   diskutil eject "/dev/$disk" || true # the drive is already written and checked
 else
-  [[ $disk =~ ^[a-z]+$ && -b /dev/$disk ]] || fail "give a whole disk like sdb"
+  card='^mmcblk[0-9]+$' # an SD card slot that is not on USB
+  [[ $target == pi && $disk =~ $card ]] || card=
+  [[ ( -n $card || $disk =~ ^[a-z]+$ ) && -b /dev/$disk ]] || fail "give a whole disk like sdb"
   dev=/dev/$disk
   before=$(identity)
   read -r tran kind _ <<<"$before"
-  [[ $tran == usb && $kind == disk ]] || fail "$dev is not a USB disk"
+  if [[ -n $card ]]; then
+    # Not the eMMC that a computer can start from: that is also an mmcblk disk.
+    [[ $(cat "/sys/block/$disk/device/type" 2>/dev/null) == SD ]] || fail "$dev is not an SD card"
+  else
+    [[ $tran == usb && $kind == disk ]] || fail "$dev is not a USB disk"
+  fi
   lsblk -o NAME,SIZE,LABEL,MOUNTPOINTS "$dev"
   size=$(stat -c %s "$iso")
   fits "$(lsblk -bdno SIZE "$dev")"

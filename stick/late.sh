@@ -2,11 +2,14 @@
 # Runs in the installer after the install, with the new system at /target.
 # Copies the t3os files in, adds Wi-Fi support from the ISO's package pool,
 # and writes the network config with this machine's real interface names.
+# On a Raspberry Pi, pi/setup.sh runs it in the system itself, with T3OS_ROOT empty.
 set -eux
 umask 022 # cp must keep the modes that build.sh set
-src=/cdrom/t3os
-sh "$src/screen.sh" step 3 || true
-t=/target
+src=${T3OS_SOURCE:-/cdrom/t3os}
+t=${T3OS_ROOT-/target}
+in_target() { if [ -n "$t" ]; then curtin in-target -- "$@"; else "$@"; fi; }
+screen() { [ -z "$t" ] || sh "$src/screen.sh" "$@" || true; }
+screen step 3
 
 . "$src/settings"
 user=$T3OS_USER
@@ -30,7 +33,7 @@ fi
 
 install -d -m 700 "$t/home/$user/.ssh"
 install -m 600 "$src/authorized_keys" "$t/home/$user/.ssh/authorized_keys"
-curtin in-target -- chown -R "$user:$user" "/home/$user/.ssh"
+in_target chown -R "$user:$user" "/home/$user/.ssh"
 
 # The build's SSH host key, the only one sshd offers (00-t3os.conf), so the
 # setup machine knows the box before it boots.
@@ -45,15 +48,15 @@ if [ -d "$src/debs" ]; then
   mkdir -p "$t/var/cache/t3os"
   cp /cdrom/pool/main/p/pcsc-lite/libpcsclite1_*_amd64.deb \
     /cdrom/pool/main/w/wpa/wpasupplicant_*_amd64.deb "$src"/debs/*.deb "$t/var/cache/t3os/"
-  curtin in-target -- sh -c 'dpkg -i /var/cache/t3os/*.deb'
+  in_target sh -c 'dpkg -i /var/cache/t3os/*.deb'
   # The kernel's own GRUB hook does not run in the installer, so the first boot
   # would still use the old kernel.
-  curtin in-target -- update-grub
+  in_target update-grub
 fi
 
 # Remove `console=tty9` from the installed system: Ubuntu copies boot flags over,
 # and a failed boot on the installed PC must show its messages on the main screen.
-sed -i 's/ *console=tty9//g' "$t/etc/default/grub" "$t"/etc/default/grub.d/*.cfg "$t/boot/grub/grub.cfg" || true
+[ -z "$t" ] || sed -i 's/ *console=tty9//g' "$t/etc/default/grub" "$t"/etc/default/grub.d/*.cfg "$t/boot/grub/grub.cfg" || true
 
 # Ethernet here. Wi-Fi comes from t3os-wifi.service at every boot, for
 # whatever Wi-Fi card the box has then (netplan's networkd backend needs it by name).
@@ -68,11 +71,13 @@ if [ -s "$src/wifi.yaml" ]; then
 fi
 chmod 600 "$t/etc/netplan/60-t3os.yaml"
 
-curtin in-target -- systemctl enable t3os-firstboot.service t3os-wifi.service hw-watchdog-load.service \
-  net-watchdog.timer chrony-wait.service cpu-performance.service t3os-kernel-check.service t3os-firewall.service
-curtin in-target -- systemctl mask sleep.target suspend.target hibernate.target \
+in_target systemctl enable t3os-firstboot.service t3os-wifi.service \
+  net-watchdog.timer chrony-wait.service t3os-kernel-check.service t3os-firewall.service
+# A Raspberry Pi has neither: see pi/not-on-pi.txt.
+[ "${T3OS_TARGET:-pc}" = pi ] || in_target systemctl enable hw-watchdog-load.service cpu-performance.service
+in_target systemctl mask sleep.target suspend.target hibernate.target \
   hybrid-sleep.target suspend-then-hibernate.target
 # /tmp on disk. The 26.04 default is a RAM tmpfs that agents fill.
-curtin in-target -- systemctl mask tmp.mount
-curtin in-target -- /usr/local/lib/t3os/console "first boot pending"
-sh "$src/screen.sh" step 4 || true
+in_target systemctl mask tmp.mount
+in_target /usr/local/lib/t3os/console "first boot pending"
+screen step 4

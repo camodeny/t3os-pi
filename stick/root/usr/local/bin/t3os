@@ -39,7 +39,19 @@ from pathlib import Path
 from typing import Callable, List, NamedTuple, Optional, Tuple
 from urllib.parse import urlencode
 
-GITHUB = "https://github.com/pingdotgg/t3os/releases"
+
+
+def on_pi(settings: str = "/etc/t3os/settings") -> bool:
+    """The unofficial Raspberry Pi port: it has its own releases, and its reports are not for the t3os team."""
+    try:
+        return "T3OS_TARGET=pi" in Path(settings).read_text().splitlines()
+    except OSError:
+        return False
+
+
+PI = on_pi()
+GITHUB = "https://github.com/camodeny/t3os-pi/releases" if PI else "https://github.com/pingdotgg/t3os/releases"
+NO_ANSWER = "GitHub did not answer" + (", or the Raspberry Pi port has no release yet" if PI else "")
 INGEST = "https://ingest.t3.codes/v2/events"
 # For tests. Every output that used one of them says so.
 RELEASES = os.environ.get("T3OS_RELEASES_URL", GITHUB).rstrip("/")
@@ -150,7 +162,7 @@ def prune_guides(newest: Release, *, keep_older: bool) -> None:
 def newest_copy(newest: Optional[Release]) -> Tuple[Copy, str]:
     """The best copy we can get, and a note when it is not the newest release."""
     installed = folder(GUIDE)
-    note = "GitHub did not answer, so this may be old. "
+    note = f"{NO_ANSWER}, so this may be old. "
     if newest:
         path = newest.archive()
         current = installed if installed.release == newest else tarball(path)
@@ -220,9 +232,11 @@ def first_line(path: str, pattern: str = "(.*)") -> str:
 
 def hardware() -> str:
     """Brand and model, such as `GMKtec NucBox K8 Plus`. Nothing that is unique to one PC."""
+    board = first_line("/proc/device-tree/model", r"([^\0]*)")  # a Raspberry Pi has this and no DMI
     dmi = "/sys/class/dmi/id/"
     vendor, model = first_line(dmi + "sys_vendor"), first_line(dmi + "product_name")
     name = model if model.lower().startswith(vendor.lower()) else f"{vendor} {model}"
+    name = name if name.strip() else board
     return re.sub(r"^[^A-Za-z0-9]+|[^A-Za-z0-9 ._()+,-]", "", name).strip()[:80] or "unknown"
 
 
@@ -233,7 +247,7 @@ def test_note() -> str:
 
 def compare(now: dict, newest: Optional[Release]) -> str:
     if not newest:
-        return "Newest release: cannot check, GitHub did not answer."
+        return f"Newest release: cannot check, {NO_ANSWER}."
     mine = number(now.get("version"))
     if mine and mine > number(newest.version):
         return f"Newest release: {newest}. It is older than this PC, so the release on this PC was withdrawn."
@@ -275,7 +289,7 @@ def info(_: argparse.Namespace) -> None:
         print(f"{broken} lines in {HISTORY} are not readable and were skipped.")
     cpu = first_line("/proc/cpuinfo", r"^model name\s*:(.*)$")
     memory = int(first_line("/proc/meminfo", r"^MemTotal:\s*(\d+)") or 0) / 1e6
-    print(f"PC: {hardware()}, {cpu}, {os.cpu_count()} threads, {memory:.0f} GB RAM, Linux {os.uname().release}")
+    print(f"PC: {hardware()}, {cpu + ', ' if cpu else ''}{os.cpu_count()} threads, {memory:.0f} GB RAM, Linux {os.uname().release}")
     drafts = [d for d in read_drafts() if not d.get("sent")]
     if drafts:
         print(f"Feedback drafts that wait for a yes or no from your user: {len(drafts)}. See: t3os feedback list")
@@ -434,6 +448,9 @@ def issue_link(report: dict) -> str:
 
 
 def feedback(args: argparse.Namespace) -> None:
+    if PI:
+        raise Stop("This is the unofficial Raspberry Pi port of t3os. Reports from it do not go to the t3os team, and "
+                   f"nothing was sent.\nTell your user what happened. The code of the port is in {REPO}")
     if args.action == "list":
         for draft in read_drafts():
             print(f"{'Sent ' + draft['sent'] if draft.get('sent') else 'NOT SENT'}\n{block(draft['id'], draft['report'])}\n")
@@ -579,7 +596,7 @@ def update(args: argparse.Namespace) -> None:
     elif args.action == "start":
         newest = newest_release()
         if not newest:
-            raise Stop("GitHub did not answer, so there is no release to update to. Nothing was recorded.")
+            raise Stop(f"{NO_ANSWER}, so there is no release to update to. Nothing was recorded.")
         if args.text is not None and args.text != newest.commit:
             raise Stop(f"The newest release is {newest.version} ({newest.commit}). Its commit differs from NEW. "
                        "Nothing was recorded. Run t3os update again and review the changes.")

@@ -1,6 +1,7 @@
 # This box runs t3os
 
 - Ubuntu 26.04. `sudo` needs no password.
+- If `uname -m` says `aarch64`, this is a Raspberry Pi, with the unofficial port of t3os. Download `arm64` or `aarch64` builds, not `x86_64` or `amd64`. Some projects have no build for it: look for a package or compile it. It has less memory and a slower disk than a PC, so run one build or browser test at a time. If it gets slow or restarts, run `sudo vcgencmd get_throttled`: anything but `0x0` means too little power or too much heat, and your user has to fix that.
 - If a tool is missing, install it: `sudo apt-get install -y <package>`. Do not work around a missing tool.
 - Shells start headless. For headless tests, you do not need a screen. Use `env -u DISPLAY <command>` if a display was inherited.
 - To open, test or screenshot a web page, use headless Chrome (in Playwright, `channel: "chrome"`), not the desktop tools. Use your screen for a login, or if your user wants to watch.

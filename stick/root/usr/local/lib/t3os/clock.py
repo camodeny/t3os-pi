@@ -9,6 +9,7 @@ So the network cannot fake the time without the private key of a real
 certificate for one of HOSTS.
 """
 import http.client
+import os
 import ssl
 import subprocess
 import sys
@@ -53,4 +54,5 @@ if __name__ == "__main__":
     if abs(error) > MAX_ERROR:
         time.clock_settime(time.CLOCK_REALTIME, time.time() - error)
         print(f"t3os: clock was {error:+.0f} s wrong, corrected from https://{host}")
-    subprocess.run(["hwclock", "--systohc", "--utc"], check=True)
+    if os.path.exists("/dev/rtc0"):  # a Raspberry Pi 4 has no hardware clock
+        subprocess.run(["hwclock", "--systohc", "--utc"], check=True)

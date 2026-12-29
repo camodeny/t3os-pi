@@ -1,5 +1,13 @@
 <img src="docs/header.svg" alt="t3os" width="100%">
 
+> [!IMPORTANT]
+> **This is an unofficial fork that adds the Raspberry Pi.** It is not made, endorsed or supported
+> by T3 Tools. **To set up a Pi, read [pi/README.md](pi/README.md).** For a PC with an Intel or AMD
+> processor, use the [real t3os](https://github.com/pingdotgg/t3os). Do not report problems of
+> this fork there. The code is at [camodeny/t3os-pi](https://github.com/camodeny/t3os-pi/tree/raspberry-pi).
+>
+> Everything below is the README of t3os for a PC.
+
 > [!WARNING]
 > This is an early alpha release. Use with caution. I'm sorry in advance for all the issues 🙃
 
@@ -111,7 +119,7 @@ Ultra) and two servers run versions from before 0.0.1.
 
 **Not tested:** laptops, older PCs, Intel Macs.
 
-**Does not work:** ARM processors.
+**Does not work:** ARM processors, except a [Raspberry Pi](pi/README.md) with this fork.
 
 - **t3os updates only with your yes.** An agent tells you about a new release and
   [updates the PC](docs/daily-use.md#updates) if you agree. The disk layout stays.

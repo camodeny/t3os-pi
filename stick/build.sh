@@ -31,6 +31,8 @@
 #                                 gets that one key, so `find.sh` can tell a
 #                                 t3os box from other hosts and a reinstall
 #                                 never changes it.
+#   T3OS_TARGET                   pc (default): the installer ISO. pi: an image for a Raspberry Pi.
+#                                 Use pi/build.sh, which sets it.
 #   T3OS_LAYER                    The package layer (layer.sh): the packages of t3os,
 #                                 already installed, so first boot downloads much less. A
 #                                 release downloads its own. A file name uses that file instead,
@@ -46,9 +48,17 @@ here=$(cd "$(dirname "$0")" && pwd)
 cache=$here/.cache
 iso_name=ubuntu-26.04-live-server-amd64.iso
 iso_sha256=dec49008a71f6098d0bcfc822021f4d042d5f2db279e4d75bdd981304f1ca5d9
-base=${BASE_ISO:-$cache/$iso_name}
 stage=$cache/stage
 fail() { echo "build: $*" >&2; exit 1; }
+target=${T3OS_TARGET:-pc}
+case $target in
+  pc) ;;
+  pi) # Ubuntu's own image for the Raspberry Pi, from its signed SHA256SUMS.
+    iso_name=ubuntu-26.04.1-preinstalled-server-arm64+raspi.img.xz
+    iso_sha256=d59ef9c6e85b906995501f166d00726ab80b59be7b65cdeac0fa31b996053e13 ;;
+  *) fail "T3OS_TARGET must be pc or pi" ;;
+esac
+base=${BASE_ISO:-$cache/$iso_name}
 
 # Which t3os this is. Git puts the commit into VERSION when it makes a tarball.
 # In a clone, ask Git. A box without a commit could never say where it came from,
@@ -59,10 +69,12 @@ version=$(field_of version) release_stage=$(field_of stage) commit=$(field_of co
 [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && $release_stage =~ ^[a-z]*$ ]] || fail "no version in $root/VERSION"
 if [[ $commit =~ ^[0-9a-f]{40}$ ]]; then
   # All files of a tarball have the same date, so an edited file is newer.
-  changes=$(find "$here" "$root"/{bin,docs,README.md,UPDATING.md} -name .cache -prune -o -type f ! -name .DS_Store -newer "$root/VERSION" -print)
+  files=("$here" "$root"/{bin,docs,README.md,UPDATING.md})
+  [[ $target == pc ]] || files+=("$root/pi")
+  changes=$(find "${files[@]}" -name .cache -prune -o -type f ! -name .DS_Store -newer "$root/VERSION" -print)
 elif prefix=$(git -C "$root" rev-parse --show-prefix 2>/dev/null) && [[ -z $prefix ]]; then
   commit=$(git -C "$root" rev-parse HEAD)
-  changes=$(git -C "$root" status --porcelain -- stick bin docs README.md UPDATING.md VERSION)
+  changes=$(git -C "$root" status --porcelain -- stick bin docs pi README.md UPDATING.md VERSION)
 else
   fail "cannot tell which commit $root is. Use a release (https://github.com/pingdotgg/t3os/releases) or a Git clone"
 fi
@@ -70,6 +82,7 @@ modified=$([[ -z $changes ]] && echo false || echo true)
 name=t3os-$version${release_stage:+-$release_stage}-${commit:0:7}
 [[ $modified == false ]] || name+=-modified
 out=${OUT_ISO:-$cache/$name.iso}
+[[ $target == pc ]] || out=${OUT_ISO:-$cache/${name/t3os-/t3os-pi-}.img}
 
 # check_sha 256|512 reads "<hash>  <file>". The coreutils tools are about 4 times faster than
 # shasum, and Fedora has no shasum. The sha256sum of macOS does not know --quiet.
@@ -105,18 +118,25 @@ download() {
 fetch_iso() {
   [[ -n ${BASE_ISO:-} ]] && return
   # Name every missing tool now, not after a 3 GB download.
-  local tool missing=
-  for tool in curl python3 ssh-keygen xorriso; do
+  local tool missing='' writer=xorriso
+  [[ $target == pc ]] || writer=mcopy
+  for tool in curl python3 ssh-keygen "$writer"; do
     command -v "$tool" >/dev/null || missing+=" $tool"
   done
+  [[ -z $missing || $target == pc ]] || fail "install these first:$missing
+  macOS: brew install mtools         Debian, Ubuntu, WSL: sudo apt install curl python3 mtools
+  Fedora: sudo dnf install mtools    Arch: sudo pacman -S mtools"
   [[ -z $missing ]] || fail "install these first:$missing
   macOS: brew install xorriso        Debian, Ubuntu, WSL: sudo apt install curl xorriso
   Fedora: sudo dnf install xorriso   Arch: sudo pacman -S libisoburn"
   mkdir -p "$cache"
   if [[ -s $base ]] && echo "$iso_sha256  $base" | check_sha 256 2>/dev/null; then return; fi
-  local url=https://releases.ubuntu.com/26.04
+  local url=https://releases.ubuntu.com/26.04 size="3 GB"
+  if [[ $target == pi ]]; then
+    url=https://cdimage.ubuntu.com/releases/26.04/release size="1.5 GB"
+  fi
   curl -fsSI -o /dev/null "$url/$iso_name" 2>/dev/null || url=https://old-releases.ubuntu.com/releases/26.04
-  echo "build: downloading $iso_name (about 3 GB)"
+  echo "build: downloading $iso_name (about $size)"
   download "$url/$iso_name" "$base" "$iso_sha256" || fail "could not download $iso_name; run again to continue"
 }
 
@@ -127,6 +147,8 @@ layer=
 resolve() { python3 -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "$1"; }
 fetch_layer() {
   local hash file=$cache/t3os-packages.squashfs
+  # The layer has the packages for a PC, and only the installer ISO can use it.
+  if [[ $target == pi ]]; then return 0; fi
   if [[ -n ${T3OS_LAYER:-} ]]; then
     [[ $T3OS_LAYER != none ]] || return 0
     [[ -f $T3OS_LAYER && -s $T3OS_LAYER ]] || fail "T3OS_LAYER: there is no file $T3OS_LAYER"
@@ -207,8 +229,10 @@ for n in "$prefix" "${T3OS_HOSTNAME:-ok}"; do
 done
 channel=${T3CODE_CHANNEL:-stable}
 [[ $channel =~ ^(stable|nightly|preview)$ ]] || fail "T3CODE_CHANNEL must be stable, nightly, or preview"
-# Either variable turns the ping off. An unclear value does too.
+# Either variable turns the ping off. An unclear value does too. The Raspberry Pi port is not
+# from the t3os team, so it does not count itself in their numbers unless you ask for it.
 ping=1
+[[ $target == pc ]] || T3OS_INSTALL_PING=${T3OS_INSTALL_PING:-0}
 [[ ${T3OS_INSTALL_PING:-1} == 1 ]] || ping=0
 [[ ${DO_NOT_TRACK:-0} =~ ^(0|false)$ ]] || ping=0
 zone=${T3OS_TIMEZONE:-$(readlink /etc/localtime 2>/dev/null | sed -n 's|.*zoneinfo/||p' || true)}
@@ -242,7 +266,14 @@ rm -rf "$stage"
 mkdir -p "$stage/t3os/root/usr/local/share/t3os"
 cp -R "$here/root/." "$stage/t3os/root/"
 find "$stage/t3os/root" -name .DS_Store -exec rm -f {} +
-cp "$here/early.sh" "$here/late.sh" "$here/screen.sh" "$stage/t3os/"
+if [[ $target == pi ]]; then
+  # Without the files that only make sense on a PC, and with those for the Pi.
+  while read -r file; do rm "$stage/t3os/root/$file"; done < <(grep -v '^#' "$root/pi/not-on-pi.txt")
+  cp -R "$root/pi/root/." "$stage/t3os/root/"
+  cp "$here/late.sh" "$stage/t3os/"
+else
+  cp "$here/early.sh" "$here/late.sh" "$here/screen.sh" "$stage/t3os/"
+fi
 # First boot runs this for the dev tools.
 cp "$here/install-linux-user.sh" "$stage/t3os/root/usr/local/share/t3os/"
 # For the `t3os` command: the doctor, and the guide for a PC that is offline.
@@ -292,6 +323,7 @@ cp "$keys/ssh_host_ed25519_key" "$keys/ssh_host_ed25519_key.pub" "$stage/t3os/"
 
 # Settings the installed box reads from /etc/t3os/settings.
 {
+  [[ $target == pc ]] || echo "T3OS_TARGET=$target"
   echo "T3OS_USER=$user"
   echo "T3OS_HOSTNAME=${T3OS_HOSTNAME:-}"
   echo "T3OS_HOSTNAME_PREFIX=$prefix"
@@ -301,16 +333,20 @@ cp "$keys/ssh_host_ed25519_key" "$keys/ssh_host_ed25519_key.pub" "$stage/t3os/"
 } >"$stage/t3os/settings"
 # Any valid hash when there is none: late.sh locks the password then.
 hash=${T3OS_PASSWORD_HASH:-'$6$t3oslocked$U93gyTsCzTbERqNO60rU5PnMWUpYILx2cUWJBeZ0wnRII1qW6Hu/beGK8UmDz0ox0xBFgf8hijKHsNDRkk5y9/'}
-python3 - "$here/autoinstall.yaml" "$user" "${T3OS_NAME:-$user}" "$zone" "$hash" \
-  >"$stage/autoinstall.yaml" <<'PY'
+answers=$here/autoinstall.yaml
+[[ $target == pc ]] || answers=$root/pi/user-data
+python3 - "$answers" "$user" "${T3OS_NAME:-$user}" "$zone" "$hash" "$stage/t3os/authorized_keys" \
+  >"$stage/$(basename "$answers")" <<'PY'
 import json, sys
-path, user, name, zone, hash = sys.argv[1:]
+path, user, name, zone, hash, keys = sys.argv[1:]
 text = open(path).read()
 # The installer's YAML parser breaks an emoji that is written as two JSON escapes, so
 # escape only what YAML rejects or reads as a space, as for the Wi-Fi names below.
 escapes = {n: f"\\u{n:04x}" for n in (*range(0x7f, 0xa0), 0xfffe, 0xffff)}
 realname = json.dumps(name, ensure_ascii=False).translate(escapes)
-for k, v in {"@USER@": json.dumps(user), "@NAME@": realname, "@TIMEZONE@": zone, "@PASSWORD_HASH@": json.dumps(hash)}.items():
+keys = json.dumps(open(keys).read().splitlines())  # only the Raspberry Pi's file has them
+for k, v in {"@USER@": json.dumps(user), "@NAME@": realname, "@TIMEZONE@": zone, "@PASSWORD_HASH@": json.dumps(hash),
+             "@SSH_KEYS@": keys}.items():
     text = text.replace(k, v)
 sys.stdout.reconfigure(encoding="utf-8")
 print(text, end="")
@@ -374,7 +410,8 @@ fetch() {
   echo "$(field "$1" SHA512)  $file" | check_sha 512
   cp "$file" "$stage/t3os/debs/"
 }
-if [[ -z $layer ]]; then
+# A Raspberry Pi keeps the kernel of its image, which has the drivers for the Pi.
+if [[ -z $layer && $target == pc ]]; then
   mkdir -p "$cache/debs" "$stage/t3os/debs"
   # From -updates: the release-day 7.3.0-9 panics when an MT7925 Wi-Fi card resets.
   packages stonking-updates main
@@ -387,6 +424,7 @@ if [[ -z $layer ]]; then
     fail "no kernel image or modules in linux-image-generic"
 fi
 
+if [[ $target == pc ]]; then
 # The menu starts the install by itself only when the internal disks are empty.
 title=${release/ (/, }
 python3 - "$here/grub.cfg" "${EXTRA_CMDLINE:-}" "${title%)}" >"$stage/grub.cfg" <<'PY'
@@ -425,12 +463,20 @@ xorriso -indev "$base" -outdev "$out.part" \
   "${maps[@]}" \
   -boot_image any replay || { rm -f "$out.part"; fail "could not write the ISO. See the error above"; }
 mv "$out.part" "$out"
+else
+  # shellcheck source=pi/image.sh
+  . "$root/pi/image.sh"
+fi
 
 # What leaves this computer. The rest, such as the Codex login, is in the plan of
 # setup/PLAYBOOK.md.
 row() { case $2 in "$HOME"/*) set -- "$1" "~${2#"$HOME"}" ;; esac; printf '  %-16s %s\n' "$1" "$2"; }
 echo
-echo "Copied from this computer to the USB drive, and from there to the PC:"
+if [[ $target == pc ]]; then
+  echo "Copied from this computer to the USB drive, and from there to the PC:"
+else
+  echo "Copied from this computer to the card or SSD of the Raspberry Pi:"
+fi
 row WHAT FROM
 row "Login name" "$user"
 row "SSH public keys" "${SSH_KEYS_FILE:-https://github.com/${GITHUB_USER:-}.keys}"

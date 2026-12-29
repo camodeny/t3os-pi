@@ -1,0 +1,12 @@
+# Files of stick/root that a Raspberry Pi does not get. pi/build.sh leaves them out.
+# The kernel of Ubuntu 26.10 for PCs. The Pi has a kernel of its own (linux-image-raspi).
+etc/apt/apt.conf.d/52t3os-kernel
+etc/apt/preferences.d/t3os-kernel
+etc/apt/sources.list.d/t3os-kernel.sources
+# Wi-Fi cards and SSDs of PCs.
+etc/modprobe.d/90-t3os-mt7925.conf
+etc/udev/rules.d/90-t3os-apple-ssd.rules
+# The watchdog drivers of AMD and Intel. The Pi has its own, and Ubuntu loads it.
+etc/systemd/system/hw-watchdog-load.service
+# It is for the power settings of AMD and Intel processors. A Pi often has no fan.
+etc/systemd/system/cpu-performance.service

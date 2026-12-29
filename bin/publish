@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds the files of a release from the committed HEAD, so uncommitted changes
-# never ship: a tarball with stick/, setup/, docs/, bin/t3os-doctor, the README,
+# never ship: a tarball with stick/, setup/, docs/, pi/, bin/t3os-doctor, the README,
 # license, changelog, the other guides and VERSION, all under t3os/.
 #
 #   bin/publish
@@ -30,7 +30,7 @@ hash=$(cd stick/.cache && shasum -a 256 "$layer")
 # look like an edit to build.sh.
 printf '%s\n' "$hash" >stick/.cache/layer.sha256
 git archive --format=tar --prefix=t3os/stick/ --add-file=stick/.cache/layer.sha256 --prefix=t3os/ HEAD \
-  LICENSE README.md CHANGELOG.md UPDATING.md SECURITY.md CONTRIBUTING.md VERSION docs stick setup bin/t3os-doctor | gzip -9n >"$out"
+  LICENSE README.md CHANGELOG.md UPDATING.md SECURITY.md CONTRIBUTING.md VERSION docs pi stick setup bin/t3os-doctor | gzip -9n >"$out"
 tar -xzOf "$out" t3os/VERSION | tee stick/.cache/VERSION
 grep -qx "commit=$(git rev-parse HEAD)" stick/.cache/VERSION || fail "the commit is not in VERSION. Check .gitattributes"
 (cd stick/.cache && shasum -a 256 t3os.tar.gz | tee t3os.tar.gz.sha256)

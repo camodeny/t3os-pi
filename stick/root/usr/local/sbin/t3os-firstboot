@@ -130,7 +130,7 @@ tailscale_join() {
 # apt gets only what is newer.
 packages() {
   "${apt[@]}" purge --auto-remove "${unwanted_packages[@]}"
-  update-grub
+  ! command -v update-grub >/dev/null || update-grub # a Raspberry Pi has no GRUB
   add_github_source
   "${apt[@]}" update
   "${apt[@]}" full-upgrade

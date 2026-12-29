@@ -46,7 +46,32 @@ mount_storage() {
   mountpoint -q "$target" || mount "$target"
 }
 
+# A Raspberry Pi starts from a ready-made image: one ext4 volume, which cloud-init grew to the
+# size of the disk. So swap is a file, and /home and T3 Code's data stay on /. The size
+# follows the rule of make_swap.
+storage_pi() {
+  local file=${1:-/swap.img} disk ram size
+  ram=$(awk '/^MemTotal/ { print int($2 / 1048576 + 0.99) }' /proc/meminfo)
+  disk=$(($(df --output=size -B1 "$(dirname "$file")" | tail -n 1) / 1073741824))
+  size=$((ram > 32 ? ram : 32))
+  ((size <= disk / 8)) || size=$((disk / 8))
+  if [[ $(blkid -p -s TYPE -o value "$file" 2>/dev/null) != swap ]]; then
+    # It gets its name when it is complete, for a retry after a power cut.
+    rm -f "$file.new"
+    (umask 077 && fallocate -l "${size}G" "$file.new")
+    mkswap -L swap "$file.new"
+    mv "$file.new" "$file"
+  fi
+  grep -q "^$file " /etc/fstab || echo "$file none swap sw 0 0" >>/etc/fstab
+  systemctl daemon-reload
+  swapon -a
+}
+
 storage() {
+  if [[ ${T3OS_TARGET:-pc} == pi ]]; then
+    storage_pi
+    return
+  fi
   local vg home=/home/${user:?} d tmp uid
   vg=$(lvs --noheadings -o vg_name "$(findmnt -no SOURCE /)" | tr -d ' ')
   uid=$(id -u "$user")

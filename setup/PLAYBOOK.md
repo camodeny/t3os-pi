@@ -10,6 +10,10 @@ Your job: get the user from nothing to a working box they can use from T3
 Code, with as little work for them as possible. You do the computer work. The
 user does only what needs hands, eyes, a password, or a decision.
 
+**Is the box a Raspberry Pi?** Then follow [pi/README.md](../pi/README.md) to build the image and
+write it. The rules below, and everything from section 10 on, are the same. Nobody has tested this
+port on a real Pi yet, so tell the user.
+
 ## Rules
 
 These come from real setup sessions. Each one fixed a failure that happened.

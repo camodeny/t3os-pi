@@ -1,0 +1,28 @@
+#cloud-config
+# The first start of t3os on a Raspberry Pi. pi/build.sh fills in the @...@ values and puts this
+# on the boot partition, where Ubuntu's image looks for it. It makes the user, so that SSH works
+# even when the rest fails. Then setup.sh installs the t3os files, and the Pi restarts into
+# t3os-firstboot, which is the same as on a PC.
+hostname: t3os
+timezone: @TIMEZONE@
+# Only this user: no `default`, which is Ubuntu's own user.
+users:
+  - name: @USER@
+    gecos: @NAME@
+    groups: [adm, dialout, cdrom, sudo, audio, video, plugdev, games, users, input, render, netdev]
+    shell: /bin/bash
+    sudo: "ALL=(ALL) NOPASSWD:ALL"
+    # SSH takes keys only. First boot locks this password unless the build set one.
+    lock_passwd: false
+    passwd: @PASSWORD_HASH@
+    ssh_authorized_keys: @SSH_KEYS@
+ssh_pwauth: false
+# setup.sh replaces it with the key that your computer knows.
+ssh_genkeytypes: [ed25519]
+runcmd:
+  - [sh, /boot/firmware/t3os/setup.sh]
+# After cloud-init has finished, and only when setup.sh got to its end.
+power_state:
+  mode: reboot
+  message: t3os is installed. Starting first boot.
+  condition: test -e /run/t3os-setup/done

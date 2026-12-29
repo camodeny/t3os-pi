@@ -18,6 +18,8 @@ base_packages=(git gh git-lfs curl wget jq ripgrep fd-find tmux btop
 # and drivers such as the MT7902 Wi-Fi get updates. Image only: the
 # linux-generic metapackage wants 26.10 headers, which the pin keeps out.
 kernel_package=linux-image-generic-hwe-26.04-edge
+# The Raspberry Pi keeps Ubuntu's kernel for it. The generic one does not start there.
+[[ ${T3OS_TARGET:-pc} != pi ]] || kernel_package=linux-image-raspi
 
 # The agent screen.
 screen_packages=(tigervnc-standalone-server tigervnc-tools tigervnc-viewer openbox tint2 feh xterm

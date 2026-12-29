@@ -65,16 +65,21 @@ class FileTests(unittest.TestCase):
 
     def test_every_link_to_this_repo_is_the_right_one(self):
         """With a wrong address, `t3os` and the doctor never see a new release."""
-        repo, owners = STICK.parent, {}
+        repo, owners, port = STICK.parent, {}, {}
         for path in repo.rglob("*"):
             name = path.relative_to(repo)
             if path.is_file() and not {".git", ".cache", "__pycache__"} & set(name.parts):
-                found = re.findall(r"github(?:usercontent)?\.com[/:](?:repos/)?([\w-]+)/t3os\b", path.read_text(errors="ignore"))
+                found = re.findall(r"github(?:usercontent)?\.com[/:](?:repos/)?([\w-]+)/t3os\b(?!-pi)", path.read_text(errors="ignore"))
                 if found:
                     owners[str(name)] = set(found)
+                found = re.findall(r"github(?:usercontent)?\.com[/:](?:repos/)?([\w-]+)/t3os-pi\b", path.read_text(errors="ignore"))
+                if found:
+                    port[str(name)] = set(found)
         self.assertEqual({name: who for name, who in owners.items() if who != {"pingdotgg"}}, {})
+        self.assertEqual({name: who for name, who in port.items() if who != {"camodeny"}}, {})
         for name in ("README.md", "bin/t3os-doctor", "stick/root/usr/local/bin/t3os"):
             self.assertIn(name, owners)
+            self.assertIn(name, port)
 
     def test_every_release_says_what_an_installed_box_needs(self):
         """An agent updates a box from these notes (UPDATING.md)."""

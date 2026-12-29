@@ -34,6 +34,10 @@ release (NEW), and the commands that put both in a Git checkout.
 | Missing, and not in OLD | It is new. Install it |
 | Gone in NEW | Delete it if it is the same as OLD. Otherwise ask |
 
+**On a Raspberry Pi** (`T3OS_TARGET=pi` in `/etc/t3os/settings`), `pi/root/etc/x` in Git is also
+`/etc/x`, and it wins over the same file in `stick/root`. The files in `pi/not-on-pi.txt` are not
+on the Pi: do not install them. Read `git diff OLD NEW -- pi` too.
+
 A service or timer that somebody turned off is also a local change. Leave it off. Do not
 touch files that the release did not change.
 
