@@ -21,13 +21,18 @@ and [Security](../docs/security.md) first. Both are true here too.
 
 ## Status
 
-Tested on 2026-12-29 in a virtual machine, with Ubuntu's image and kernel for the Pi: the whole
-install, a kernel update, and every program that it installs. `tests/pi-vm.sh` runs that test. An
-agent screen with Chrome also works there, and so does Wi-Fi with a simulated network on a 5 GHz
-channel (100).
+**Tested on one real Pi,** on 2026-12-29: a Raspberry Pi 5 with 8 GB of RAM, a 128 GB SD card and
+only Wi-Fi (5 GHz). The whole install works, with nothing to type on the Pi, and so do the restarts, the kernel update, Tailscale, Claude Code, Codex, and an agent screen with Chrome. The
+hardware watchdog is on. The GPU driver (V3D) loads. The Pi reached 60 °C and did not slow down.
 
-**Not tested: a real Raspberry Pi.** So nobody has checked the start from an SD card or SSD, Wi-Fi,
-the GPU on the agent screens, the hardware watchdog, or how long the install takes.
+The install took 50 minutes. Two package downloads took 23 of them, at 400 to 600 KB/s. `wait.sh`
+can print `no progress for 15 minutes` during such a download. That alone is not a problem.
+
+`tests/pi-vm.sh` runs the whole install in a virtual machine, with Ubuntu's image and kernel for
+the Pi.
+
+**Not tested:** a Pi 4, 500 or Compute Module, a start from an SSD, whether Chrome uses the GPU, a
+restart by the watchdog after a real freeze, and days of heavy work.
 
 ## Set it up
 
