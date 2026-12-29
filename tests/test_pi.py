@@ -54,7 +54,7 @@ class ImageTests(unittest.TestCase):
         cls.out = cls.tmp / "pi.img"
         env = {"PATH": os.environ["PATH"], "HOME": str(cls.tmp), "BASE_ISO": str(cls.tmp / "ubuntu.img"),
                "OUT_ISO": str(cls.out), "SSH_KEYS_FILE": str(cls.tmp / "keys.pub"), "T3OS_USER": "tester",
-               "T3OS_NAME": 'Test "T" Person', "T3OS_TIMEZONE": "UTC", "WIFI_SSID": "Example",
+               "T3OS_NAME": 'Test "T" Person', "T3OS_TIMEZONE": "Europe/Oslo", "WIFI_SSID": "Example",
                "WIFI_PASS_FILE": str(cls.tmp / "wifi")}
         cls.result = subprocess.run([str(cls.tree / "pi/build.sh")], env=env, text=True, capture_output=True)
         if cls.result.returncode:
@@ -101,6 +101,8 @@ class ImageTests(unittest.TestCase):
         self.assertIn("T3OS_TARGET=pi", settings)
         self.assertIn("T3OS_INSTALL_PING=0", settings)  # it is not from the t3os team
         self.assertIn('password: "a password"', self.read("wifi.yaml"))
+        # The Pi's Wi-Fi card does not use many 5 GHz channels without a country.
+        self.assertTrue(self.read("wifi.yaml").endswith('\n      regulatory-domain: "NO"\n'))
         self.assertEqual(json.loads(self.read("history.jsonl"))["commit"], COMMIT)
 
     def test_the_image_is_private(self):

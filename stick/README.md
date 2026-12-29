@@ -50,6 +50,7 @@ so run `T3OS_LAYER="$HOME/my layer" stick/build.sh` to use the same path.
 | `T3OS_PASSWORD_HASH` | Password for the PC's own keyboard, from `openssl passwd -6`. The `openssl` of macOS cannot make it, the one from Homebrew can | Locked |
 | `T3CODE_CHANNEL` | `stable` or `nightly`. You cannot go back from nightly until stable has caught up | `stable` |
 | `WIFI_SSID`, `WIFI_PASS_FILE` | Wi-Fi with a normal password (WPA personal) | Ethernet only |
+| `WIFI_COUNTRY` | Two letters, such as `US`. A Raspberry Pi needs it for many 5 GHz channels | On a Pi, the country of the time zone. On a PC, not set |
 | `TS_AUTHKEY_FILE`, `TS_TAGS` | Tailscale auth key, or an OAuth client secret with its tags | Not joined |
 | `T3OS_INSTALL_PING` | `0` turns off the [anonymous ping](../docs/security.md#what-t3os-sends) after the install. `DO_NOT_TRACK=1` does too | `1` |
 | `T3OS_HOME` | Folder for the SSH host key and `known_hosts` | `~/.config/t3os` |

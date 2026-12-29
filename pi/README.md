@@ -23,7 +23,8 @@ and [Security](../docs/security.md) first. Both are true here too.
 
 Tested on 2026-12-29 in a virtual machine, with Ubuntu's image and kernel for the Pi: the whole
 install, a kernel update, and every program that it installs. `tests/pi-vm.sh` runs that test. An
-agent screen with Chrome also works there.
+agent screen with Chrome also works there, and so does Wi-Fi with a simulated network on a 5 GHz
+channel (100).
 
 **Not tested: a real Raspberry Pi.** So nobody has checked the start from an SD card or SSD, Wi-Fi,
 the GPU on the agent screens, the hardware watchdog, or how long the install takes.

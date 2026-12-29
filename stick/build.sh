@@ -23,6 +23,9 @@
 #                                 (docs/security.md). DO_NOT_TRACK=1 does the same.
 #   WIFI_SSID, WIFI_PASS_FILE     Wi-Fi. WIFI_PASS also works, but keep
 #                                 secrets out of command lines.
+#   WIFI_COUNTRY                  Two letters, such as US. A Raspberry Pi needs it for many
+#                                 5 GHz channels, and there the default is the country of the
+#                                 time zone.
 #   TS_AUTHKEY_FILE, TS_TAGS      Tailscale: an auth key (tskey-auth-...) or an
 #                                 OAuth client secret (tskey-client-..., needs
 #                                 TS_TAGS, default tag:box). TS_AUTHKEY works too.
@@ -174,7 +177,7 @@ import os, shlex, sys
 allowed = {
     "GITHUB_USER", "SSH_KEYS_FILE", "T3OS_USER", "T3OS_NAME", "T3OS_HOSTNAME",
     "T3OS_HOSTNAME_PREFIX", "T3OS_TIMEZONE", "T3OS_PASSWORD_HASH", "T3CODE_CHANNEL",
-    "WIFI_SSID", "WIFI_PASS_FILE", "WIFI_PASS", "TS_AUTHKEY_FILE", "TS_AUTHKEY",
+    "WIFI_SSID", "WIFI_PASS_FILE", "WIFI_PASS", "WIFI_COUNTRY", "TS_AUTHKEY_FILE", "TS_AUTHKEY",
     "TS_TAGS", "T3OS_HOME", "EXTRA_CMDLINE", "T3OS_INSTALL_PING", "DO_NOT_TRACK", "T3OS_LAYER",
 }
 with open(sys.argv[1]) as f:
@@ -375,6 +378,17 @@ for name in names:
     print(f"        {quote(name)}:")
     print(f"          password: {quote(password)}")
 PY
+  country=${WIFI_COUNTRY:-}
+  if [[ -z $country && $target == pi && -r $tz/zone.tab ]]; then
+    country=$(awk -v z="$zone" '$3 == z { print $1; exit }' $tz/zone.tab)
+  fi
+  [[ -z $country || $country =~ ^[A-Z][A-Z]$ ]] || fail "WIFI_COUNTRY '$country' is not a country code such as US"
+  if [[ -n $country ]]; then
+    # In quotes, because YAML reads NO, for Norway, as false.
+    echo "      regulatory-domain: \"$country\"" >>"$stage/t3os/wifi.yaml"
+  elif [[ $target == pi ]]; then
+    echo "build: WARNING: no country for the Wi-Fi, so the Pi can miss 5 GHz networks. Set WIFI_COUNTRY, such as US" >&2
+  fi
 fi
 # An OAuth secret needs tags and the flags that make its node permanent and
 # preapproved. A plain auth key joins as the key's owner, with tags only if set.
