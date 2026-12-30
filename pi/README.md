@@ -21,12 +21,18 @@ and [Security](../docs/security.md) first. Both are true here too.
 
 ## Status
 
-**Tested on one real Pi,** on 2026-12-29: a Raspberry Pi 5 with 8 GB of RAM, a 128 GB SD card and
-only Wi-Fi (5 GHz). The whole install works, with nothing to type on the Pi, and so do the restarts, the kernel update, Tailscale, Claude Code, Codex, and an agent screen with Chrome. The
+**Tested on two real Pis,** on 2026-12-29: both are a Raspberry Pi 5 with 8 GB of RAM, a 128 GB SD
+card and only Wi-Fi (5 GHz). The whole install works, with nothing to type on the Pi, and so do the
+restarts, the kernel update, Tailscale, Claude Code, Codex, and an agent screen with Chrome. The
 hardware watchdog is on. The GPU driver (V3D) loads. The Pi reached 60 °C and did not slow down.
 
-The install took 50 minutes. Two package downloads took 23 of them, at 400 to 600 KB/s. `wait.sh`
-can print `no progress for 15 minutes` during such a download. That alone is not a problem.
+The install took 50 minutes on the first Pi and 26 on the second. On the first, two package
+downloads took 23 minutes, at 400 to 600 KB/s. `wait.sh` can print `no progress for 15 minutes`
+during such a download. That alone is not a problem.
+
+On the second Pi, `t3 up` could not install the T3 Code service, and the setup still said `ready`.
+Since then, the setup checks for the service and tries that step again. The new check has run on
+that Pi, but not yet in a whole install. On a Pi without the service, run `t3 up --lan --yes`.
 
 `tests/pi-vm.sh` runs the whole install in a virtual machine, with Ubuntu's image and kernel for
 the Pi.

@@ -168,6 +168,8 @@ t3code() {
   # could connect directly. With --lan, private networks and the tailnet reach it, and
   # each device needs a pairing code.
   as_user 't3 up --lan --yes'
+  # It also succeeds when it could not install the service, and then no device can connect.
+  as_user 'systemctl --user is-enabled -q t3code.service || { echo "the T3 Code service is not installed"; exit 1; }'
 }
 
 # Two steps install packages, and Playwright runs plain `apt-get update` and `apt-get

@@ -417,6 +417,26 @@ echo "failed: ${failed[*]-}"
             self.assertEqual(Path(tmp, "tools.runs").read_text(), "ran\nran\n")
             self.assertEqual(Path(tmp, "desktop.runs").read_text(), "ran\n")
 
+    def test_t3_code_without_its_service_is_a_failed_step(self):
+        # `t3 up` prints "Service setup failed" and exits with 0.
+        text = (STICK / "root/usr/local/sbin/t3os-firstboot").read_text()
+        step = "t3code() {" + text.split("\nt3code() {", 1)[1].split("\n}\n", 1)[0] + "\n}\n"
+        script = "set -Eeuo pipefail\nT3CODE_CHANNEL=stable\n" + step + r"""
+t3() { echo "Service setup failed: [user-manager-unavailable]"; }
+systemctl() { [[ $* != *is-enabled* || $enabled == 1 ]]; }
+curl() { :; }
+export -f t3 systemctl curl
+as_user() { HOME=$PWD bash -c "set -o pipefail; $1"; }
+t3code
+"""
+        for enabled, code in (("1", 0), ("0", 1)):
+            with self.subTest(enabled=enabled), tempfile.TemporaryDirectory() as tmp:
+                result = subprocess.run(["bash", "-c", script], cwd=tmp, text=True, capture_output=True,
+                                        env={"enabled": enabled, "PATH": os.environ["PATH"]})
+                self.assertEqual(result.returncode, code, result.stdout + result.stderr)
+                last = result.stdout.splitlines()[-1]
+                self.assertEqual(last == "the T3 Code service is not installed", enabled == "0", last)
+
     def test_the_installers_stay_in_the_service(self):
         text = (STICK / "root/usr/local/sbin/t3os-firstboot").read_text()
         code = re.sub(r"^\s*#.*$", "", text, flags=re.M)
